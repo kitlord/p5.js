@@ -6,9 +6,9 @@
  */
 
 import { transpileStrandsToJS } from "./strands_transpiler";
-import { BlockType } from "./ir_types";
+import { BlockType, NodeTypeToName } from "./ir_types";
 
-import { createDirectedAcyclicGraph } from "./ir_dag";
+import { createDirectedAcyclicGraph, getNodeDataFromID } from "./ir_dag";
 import {
   createControlFlowGraph,
   createBasicBlock,
@@ -98,6 +98,29 @@ function strands(p5, fn) {
     }
   }
 
+  function logDagNodeDetails(ctx) {
+    const dag = ctx?.dag;
+    if (!dag) {
+      return;
+    }
+    const nodes = [];
+    for (let nodeID = 0; nodeID < dag.nextID; nodeID++) {
+      const node = getNodeDataFromID(dag, nodeID);
+      nodes.push({
+        ...node,
+        nodeTypeName: NodeTypeToName[node.nodeType] || node.nodeType,
+      });
+    }
+
+    console.groupCollapsed(
+      `[p5.strands] DAG node details (${nodes.length} nodes)`
+    );
+    for (const node of nodes) {
+      console.log(`[p5.strands][node ${node.id}]`, node);
+    }
+    console.groupEnd();
+  }
+
   //////////////////////////////////////////////
   // Entry Point
   //////////////////////////////////////////////
@@ -151,6 +174,9 @@ function strands(p5, fn) {
           strandsCallback();
         }
         popBlock(strandsContext.cfg);
+
+        // Debug: print all DAG nodes produced for this strands callback.
+        logDagNodeDetails(strandsContext);
 
         // 3. Generate shader code hooks object from the IR
         // .......

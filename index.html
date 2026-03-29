@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <script src="lib/p5.js"></script>
+        <!-- <link rel="stylesheet" type="text/css" href="style.css"> -->
+        <meta charset="utf-8">
+        <style>
+            html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+                background: #0d0f12;
+            }
+
+            #dag-ui {
+                position: fixed;
+                top: 12px;
+                right: 12px;
+                width: min(520px, 42vw);
+                height: min(78vh, 760px);
+                background: rgba(14, 18, 24, 0.92);
+                color: #e7edf5;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 12px;
+                box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
+                z-index: 9999;
+                backdrop-filter: blur(4px);
+                display: flex;
+                flex-direction: column;
+            }
+
+            .dag-header {
+                padding: 10px 12px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .dag-title {
+                font-size: 13px;
+                font-weight: 600;
+                letter-spacing: 0.2px;
+            }
+
+            .dag-btn {
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                color: #d5e5ff;
+                background: rgba(73, 123, 255, 0.16);
+                border-radius: 8px;
+                padding: 5px 8px;
+                font-size: 11px;
+                cursor: pointer;
+            }
+
+            .dag-btn:hover {
+                background: rgba(73, 123, 255, 0.26);
+            }
+
+            .dag-path {
+                padding: 8px 12px 0;
+                font-size: 11px;
+                color: #9fb8d6;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .dag-graph-wrap {
+                position: relative;
+                margin: 10px 12px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 10px;
+                background: rgba(20, 27, 35, 0.95);
+                min-height: 270px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+                overflow: hidden;
+            }
+
+            #dag-graph {
+                width: 100%;
+                height: 100%;
+                min-height: 270px;
+                display: block;
+                touch-action: none;
+            }
+
+            .dag-graph-hint {
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                font-size: 11px;
+                color: #8ea8c5;
+                background: rgba(5, 10, 16, 0.75);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 4px 6px;
+            }
+
+            .dag-edge {
+                stroke: rgba(165, 195, 230, 0.5);
+                stroke-width: 1.5;
+            }
+
+            .dag-edge.active {
+                stroke: rgba(123, 192, 255, 0.95);
+                stroke-width: 2.2;
+            }
+
+            .dag-node-rect {
+                fill: #2f4153;
+                stroke: rgba(224, 236, 255, 0.35);
+                stroke-width: 1.5;
+                cursor: grab;
+            }
+
+            .dag-node-rect:hover {
+                fill: #435f7a;
+                stroke: #8dc0ff;
+            }
+
+            .dag-node-rect.selected {
+                fill: #2b6db3;
+                stroke: #a4d5ff;
+                stroke-width: 2.4;
+            }
+
+            .dag-node-rect.child {
+                fill: #355a4f;
+                stroke: #7ad4b7;
+            }
+
+            .dag-node-label {
+                font-size: 10.5px;
+                font-weight: 700;
+                fill: #eff7ff;
+                text-anchor: start;
+                dominant-baseline: middle;
+                pointer-events: none;
+            }
+
+            .dag-node-sub {
+                font-size: 9px;
+                fill: #c6def7;
+                text-anchor: start;
+                dominant-baseline: middle;
+                pointer-events: none;
+            }
+
+            .dag-arrow-btn {
+                fill: rgba(20, 34, 50, 0.85);
+                stroke: rgba(178, 215, 255, 0.45);
+                stroke-width: 1;
+                cursor: pointer;
+            }
+
+            .dag-arrow-btn:hover {
+                fill: rgba(34, 55, 79, 0.96);
+                stroke: #9dd4ff;
+            }
+
+            .dag-arrow-glyph {
+                font-size: 12px;
+                font-weight: 700;
+                fill: #dff1ff;
+                text-anchor: middle;
+                dominant-baseline: middle;
+                pointer-events: none;
+            }
+
+            .dag-details-wrap {
+                padding: 10px 12px 12px;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                flex: 1;
+            }
+
+            .dag-details-title {
+                font-size: 11px;
+                color: #8ea8c5;
+                margin-bottom: 6px;
+            }
+
+            .dag-details {
+                margin: 0;
+                border-radius: 10px;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                background: #0a1017;
+                color: #d9eaff;
+                padding: 10px;
+                font-size: 11px;
+                line-height: 1.35;
+                overflow: auto;
+                white-space: pre-wrap;
+                flex: 1;
+            }
+        </style>
+
+    </head>
+    <body>
+        <div id="dag-ui">
+            <div class="dag-header">
+                <div class="dag-title">p5.strands DAG Explorer</div>
+                <button class="dag-btn" id="dag-reset-btn" type="button">Reset path</button>
+            </div>
+            <div class="dag-path" id="dag-path">Path: (none)</div>
+            <div class="dag-graph-wrap">
+                <svg id="dag-graph"></svg>
+                <div class="dag-graph-hint">Wheel: zoom • Drag background: pan • Drag node body: move • Click ▶: reveal children</div>
+            </div>
+            <div class="dag-details-wrap">
+                <div class="dag-details-title">Selected node details</div>
+                <pre class="dag-details" id="dag-details">Select a node to inspect.</pre>
+            </div>
+        </div>
+
+        <script>
+            // User shader code
+            let pixelateShader;
+            let img;
+
+            function pixelateCallback() {
+              getColor((inputs, canvasContent) => {
+                const time = uniformFloat(() => millis() * 0.001);
+                const aspect = uniformFloat(() => width / height);
+
+                let gridX = floor(inputs.texCoord.x * 160 * aspect) / 100;
+                let gridY = floor(inputs.texCoord.y * 160) / 100;
+
+                let levels = 4;
+                let p = noise(gridX, gridY, time * 0.1);
+                p = floor(p * levels)/levels;
+
+                return [0, p, p, 1];
+              });
+            }
+
+            async function setup() {
+              createCanvas(windowWidth, windowHeight, WEBGL);
+              pixelDensity(1);
+
+              pixelateShader = baseFilterShader().modify(pixelateCallback);
+            }
+
+            function draw() {
+              pixelDensity(1)
+              filter(pixelateShader);
+            }
+        </script>
+
+        <script>
+            // DAG explorer code
+            let dagNodes = [];
+            let dagNodeById = new Map();
+            let dagVisibleNodeIds = new Set();
+            let dagSelectedNodeId = null;
+            let dagRootNodeId = null;
+            let dagExpandedNodeIds = new Set();
+            let dagGraphPositions = new Map();
+            let dagDragState = null;
+            let dagPanState = null;
+            let dagViewport = { scale: 1, offsetX: 0, offsetY: 0 };
+            let dagGraphInteractionsBound = false;
+            let dagSetupWrapped = false;
+
+            const NODE_W = 170;
+            const NODE_H = 46;
+            const ARROW_W = 20;
+
+            const OPCODE_INFO = {
+                0: { name: 'ADD', symbol: '+', group: 'Binary' },
+                1: { name: 'SUBTRACT', symbol: '-', group: 'Binary' },
+                2: { name: 'MULTIPLY', symbol: '*', group: 'Binary' },
+                3: { name: 'DIVIDE', symbol: '/', group: 'Binary' },
+                4: { name: 'MODULO', symbol: '%', group: 'Binary' },
+                5: { name: 'EQUAL', symbol: '==', group: 'Binary' },
+                6: { name: 'NOT_EQUAL', symbol: '!=', group: 'Binary' },
+                7: { name: 'GREATER_THAN', symbol: '>', group: 'Binary' },
+                8: { name: 'GREATER_EQUAL', symbol: '>=', group: 'Binary' },
+                9: { name: 'LESS_THAN', symbol: '<', group: 'Binary' },
+                10: { name: 'LESS_EQUAL', symbol: '<=', group: 'Binary' },
+                11: { name: 'LOGICAL_AND', symbol: '&&', group: 'Binary' },
+                12: { name: 'LOGICAL_OR', symbol: '||', group: 'Binary' },
+                13: { name: 'MEMBER_ACCESS', symbol: '.', group: 'Binary' },
+                100: { name: 'LOGICAL_NOT', symbol: '!', group: 'Unary' },
+                101: { name: 'NEGATE', symbol: '-', group: 'Unary' },
+                102: { name: 'PLUS', symbol: '+', group: 'Unary' },
+                103: { name: 'SWIZZLE', symbol: 'swizzle', group: 'Unary' },
+                200: { name: 'FUNCTION_CALL', symbol: 'fn()', group: 'Nary' },
+                201: { name: 'CONSTRUCTOR', symbol: 'ctor()', group: 'Nary' },
+                300: { name: 'RETURN', symbol: 'return', group: 'ControlFlow' },
+                301: { name: 'JUMP', symbol: 'jump', group: 'ControlFlow' },
+                302: { name: 'BRANCH_IF_FALSE', symbol: 'if !cond', group: 'ControlFlow' },
+                303: { name: 'DISCARD', symbol: 'discard', group: 'ControlFlow' },
+                304: { name: 'BREAK', symbol: 'break', group: 'ControlFlow' },
+            };
+
+            const STATEMENT_LABELS = {
+                discard: 'DISCARD',
+                break: 'BREAK',
+                early_return: 'EARLY_RETURN',
+                expression: 'EXPRESSION',
+                empty: 'EMPTY',
+            };
+
+            function nodeLabel(node) {
+                const name = node.identifier ? ` • ${node.identifier}` : '';
+                return `#${node.id} • ${node.nodeType}${name}`;
+            }
+
+            function getNodeDisplayName(node) {
+                if (node.identifier) return node.identifier;
+                if (node.nodeType === 'literal') return `literal ${node.value}`;
+                if (node.nodeType === 'operation' && node.opCode != null) {
+                    const op = OPCODE_INFO[node.opCode]?.name || `OP_${node.opCode}`;
+                    return op.toLowerCase();
+                }
+                if (node.nodeType === 'statement' && node.statementType) return `statement ${node.statementType}`;
+                return `${node.nodeType}`;
+            }
+
+            function truncateLabel(text, max = 22) {
+                if (!text) return '';
+                return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+            }
+
+            function getChildNodeIds(node) {
+                return Array.isArray(node?.usedBy) ? node.usedBy : [];
+            }
+
+            function getParentCandidates() {
+                return dagNodes.filter((n) => getChildNodeIds(n).length > 0).sort((a, b) => a.id - b.id);
+            }
+
+            function getRootCandidates() {
+                const roots = dagNodes.filter((n) => (n.dependsOn || []).length === 0);
+                return roots.length ? roots.sort((a, b) => a.id - b.id) : getParentCandidates();
+            }
+
+            function getInitialRootNode() {
+                const roots = getRootCandidates();
+                if (!roots.length) return null;
+                return roots.slice().sort((a, b) => {
+                    const childDiff = getChildNodeIds(b).length - getChildNodeIds(a).length;
+                    return childDiff !== 0 ? childDiff : a.id - b.id;
+                })[0];
+            }
+
+            function getNodeFromDag(dag, nodeID) {
+                return {
+                    id: nodeID,
+                    nodeType: dag.nodeTypes[nodeID],
+                    opCode: dag.opCodes[nodeID],
+                    value: dag.values[nodeID],
+                    identifier: dag.identifiers[nodeID],
+                    dependsOn: dag.dependsOn[nodeID] || [],
+                    usedBy: dag.usedBy[nodeID] || [],
+                    phiBlocks: dag.phiBlocks[nodeID] || [],
+                    dimension: dag.dimensions[nodeID],
+                    baseType: dag.baseTypes[nodeID],
+                    statementType: dag.statementTypes[nodeID],
+                    swizzle: dag.swizzles[nodeID],
+                };
+            }
+
+            function formatRefNode(id) {
+                const node = dagNodeById.get(id);
+                if (!node) return `#${id}`;
+                const op = node.opCode != null ? (OPCODE_INFO[node.opCode]?.name || `OP_${node.opCode}`) : null;
+                const suffix = node.identifier ? ` (${node.identifier})` : (op ? ` (${op})` : '');
+                return `#${id}:${node.nodeType}${suffix}`;
+            }
+
+            function getExpressionPreview(node) {
+                if (node.opCode == null) return null;
+                const op = OPCODE_INFO[node.opCode];
+                const deps = node.dependsOn || [];
+                if (!op) return `op(${node.opCode})(${deps.map((d) => `#${d}`).join(', ')})`;
+                if (op.group === 'Binary' && deps.length >= 2) return `#${node.id} = #${deps[0]} ${op.symbol} #${deps[1]}`;
+                if (op.group === 'Unary' && deps.length >= 1) return `#${node.id} = ${op.symbol} #${deps[0]}`;
+                return `#${node.id} = ${op.name}(${deps.map((d) => `#${d}`).join(', ')})`;
+            }
+
+            function getReadableNode(node) {
+                const opInfo = node.opCode == null ? null : (OPCODE_INFO[node.opCode] || { name: `UNKNOWN_OPCODE_${node.opCode}`, symbol: '?', group: 'Unknown' });
+                const statementName = node.statementType == null ? null : (STATEMENT_LABELS[node.statementType] || node.statementType.toUpperCase());
+                return {
+                    summary: {
+                        label: nodeLabel(node),
+                        type: node.nodeType,
+                        dataType: `${node.baseType ?? 'unknown'}${node.dimension != null ? `(${node.dimension})` : ''}`,
+                        op: opInfo ? `${opInfo.group}.${opInfo.name} ${opInfo.symbol ? `(${opInfo.symbol})` : ''}` : null,
+                        statement: statementName,
+                        expression: getExpressionPreview(node),
+                    },
+                    raw: node,
+                    links: {
+                        dependsOnReadable: (node.dependsOn || []).map(formatRefNode),
+                        usedByReadable: (node.usedBy || []).map(formatRefNode),
+                    },
+                    decoded: {
+                        opCodeInfo: opInfo,
+                        statementInfo: statementName,
+                    }
+                };
+            }
+
+            function getGraphSize() {
+                const svg = document.getElementById('dag-graph');
+                const rect = svg.getBoundingClientRect();
+                return { width: Math.max(200, rect.width || 480), height: Math.max(180, rect.height || 270) };
+            }
+
+            function dagScreenToWorld(clientX, clientY) {
+                const svg = document.getElementById('dag-graph');
+                const rect = svg.getBoundingClientRect();
+                const sx = clientX - rect.left;
+                const sy = clientY - rect.top;
+                return { x: (sx - dagViewport.offsetX) / dagViewport.scale, y: (sy - dagViewport.offsetY) / dagViewport.scale };
+            }
+
+            function ensureNodePosition(nodeID, suggestedX, suggestedY) {
+                if (!dagGraphPositions.has(nodeID)) {
+                    // Keep node positions in world space (unclamped), so panning/zooming
+                    // does not distort where newly revealed children are placed.
+                    dagGraphPositions.set(nodeID, { x: suggestedX, y: suggestedY });
+                }
+            }
+
+            function initializeVisibleGraph() {
+                dagVisibleNodeIds = new Set();
+                dagSelectedNodeId = null;
+                dagRootNodeId = null;
+                dagExpandedNodeIds = new Set();
+                const { width, height } = getGraphSize();
+                const initialRoot = getInitialRootNode();
+                if (initialRoot) {
+                    dagVisibleNodeIds.add(initialRoot.id);
+                    ensureNodePosition(initialRoot.id, width * 0.35, height * 0.4);
+                    dagSelectedNodeId = initialRoot.id;
+                    dagRootNodeId = initialRoot.id;
+                }
+            }
+
+            function centerChildrenOfNode(nodeID) {
+                const node = dagNodeById.get(nodeID);
+                if (!node) return;
+                const parentPos = dagGraphPositions.get(nodeID) || { x: 70, y: 70 };
+                const children = getChildNodeIds(node).map((id) => dagNodeById.get(id)).filter(Boolean);
+                if (!children.length) return;
+
+                // Vertically center children around the parent based on child count.
+                const spacingY = children.length > 6 ? 62 : 78;
+                const startY = parentPos.y - ((children.length - 1) * spacingY) / 2;
+                const childX = parentPos.x + 230;
+                children.forEach((child, index) => {
+                    const childY = startY + index * spacingY;
+                    dagGraphPositions.set(child.id, { x: childX, y: childY });
+                });
+            }
+
+            function collapseChildrenRecursively(nodeID) {
+                const visited = new Set();
+                const stack = [...getChildNodeIds(dagNodeById.get(nodeID) || {})];
+                while (stack.length) {
+                    const currentID = stack.pop();
+                    if (visited.has(currentID)) continue;
+                    visited.add(currentID);
+                    dagExpandedNodeIds.delete(currentID);
+                    const currentNode = dagNodeById.get(currentID);
+                    if (!currentNode) continue;
+                    for (const nextID of getChildNodeIds(currentNode)) {
+                        stack.push(nextID);
+                    }
+                }
+            }
+
+            function rebuildVisibleFromExpansion() {
+                dagVisibleNodeIds = new Set();
+                if (dagRootNodeId == null) return;
+
+                dagVisibleNodeIds.add(dagRootNodeId);
+                const queue = [dagRootNodeId];
+                const visited = new Set();
+
+                while (queue.length) {
+                    const currentID = queue.shift();
+                    if (visited.has(currentID)) continue;
+                    visited.add(currentID);
+
+                    if (!dagExpandedNodeIds.has(currentID)) {
+                        continue;
+                    }
+
+                    const node = dagNodeById.get(currentID);
+                    if (!node) continue;
+                    for (const childID of getChildNodeIds(node)) {
+                        dagVisibleNodeIds.add(childID);
+                        queue.push(childID);
+                    }
+                }
+            }
+
+            function toggleNodeExpansion(nodeID) {
+                if (dagExpandedNodeIds.has(nodeID)) {
+                    dagExpandedNodeIds.delete(nodeID);
+                    collapseChildrenRecursively(nodeID);
+                } else {
+                    dagExpandedNodeIds.add(nodeID);
+                    centerChildrenOfNode(nodeID);
+                }
+                rebuildVisibleFromExpansion();
+                if (!dagVisibleNodeIds.has(dagSelectedNodeId)) {
+                    dagSelectedNodeId = nodeID;
+                }
+            }
+
+            function setupGraphInteractions() {
+                if (dagGraphInteractionsBound) return;
+                dagGraphInteractionsBound = true;
+                const svg = document.getElementById('dag-graph');
+
+                svg.addEventListener('pointerdown', (evt) => {
+                    if (evt.target !== svg) return;
+                    dagPanState = {
+                        startClientX: evt.clientX,
+                        startClientY: evt.clientY,
+                        originOffsetX: dagViewport.offsetX,
+                        originOffsetY: dagViewport.offsetY,
+                        didMove: false,
+                    };
+                });
+
+                svg.addEventListener('wheel', (evt) => {
+                    evt.preventDefault();
+                    const zoomFactor = Math.exp(-evt.deltaY * 0.0015);
+                    const nextScale = Math.max(0.35, Math.min(2.8, dagViewport.scale * zoomFactor));
+                    if (nextScale === dagViewport.scale) return;
+                    const svgRect = svg.getBoundingClientRect();
+                    const sx = evt.clientX - svgRect.left;
+                    const sy = evt.clientY - svgRect.top;
+                    const worldX = (sx - dagViewport.offsetX) / dagViewport.scale;
+                    const worldY = (sy - dagViewport.offsetY) / dagViewport.scale;
+                    dagViewport.scale = nextScale;
+                    dagViewport.offsetX = sx - worldX * dagViewport.scale;
+                    dagViewport.offsetY = sy - worldY * dagViewport.scale;
+                    renderDagGraph();
+                }, { passive: false });
+
+                svg.addEventListener('pointermove', (evt) => {
+                    if (dagDragState) {
+                        const current = dagScreenToWorld(evt.clientX, evt.clientY);
+                        const dx = current.x - dagDragState.startWorldX;
+                        const dy = current.y - dagDragState.startWorldY;
+                        if (Math.abs(evt.clientX - dagDragState.startClientX) > 3 || Math.abs(evt.clientY - dagDragState.startClientY) > 3) dagDragState.didMove = true;
+                        dagGraphPositions.set(dagDragState.nodeID, { x: dagDragState.originX + dx, y: dagDragState.originY + dy });
+                        renderDagGraph();
+                        return;
+                    }
+                    if (dagPanState) {
+                        const dx = evt.clientX - dagPanState.startClientX;
+                        const dy = evt.clientY - dagPanState.startClientY;
+                        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) dagPanState.didMove = true;
+                        dagViewport.offsetX = dagPanState.originOffsetX + dx;
+                        dagViewport.offsetY = dagPanState.originOffsetY + dy;
+                        renderDagGraph();
+                    }
+                });
+
+                window.addEventListener('pointerup', () => {
+                    if (!dagDragState) {
+                        dagPanState = null;
+                        return;
+                    }
+                    if (!dagDragState.didMove) {
+                        dagSelectedNodeId = dagDragState.nodeID;
+                        renderDagGraph();
+                    }
+                    dagDragState = null;
+                    dagPanState = null;
+                });
+            }
+
+            function updatePathLabel() {
+                const el = document.getElementById('dag-path');
+                if (dagSelectedNodeId == null) {
+                    el.textContent = `Visible nodes: ${dagVisibleNodeIds.size}`;
+                    return;
+                }
+                const node = dagNodeById.get(dagSelectedNodeId);
+                el.textContent = `Selected: ${getNodeDisplayName(node)} • children: ${getChildNodeIds(node).length} • visible: ${dagVisibleNodeIds.size}`;
+            }
+
+            function updateDetailsPanel() {
+                const detailsEl = document.getElementById('dag-details');
+                if (dagSelectedNodeId == null) {
+                    detailsEl.textContent = 'Select a node to inspect.';
+                    return;
+                }
+                detailsEl.textContent = JSON.stringify(getReadableNode(dagNodeById.get(dagSelectedNodeId)), null, 2);
+            }
+
+            function createSvgElement(name) {
+                return document.createElementNS('http://www.w3.org/2000/svg', name);
+            }
+
+            function renderDagGraph() {
+                const svg = document.getElementById('dag-graph');
+                const { width, height } = getGraphSize();
+                svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+                svg.innerHTML = '';
+                const scene = createSvgElement('g');
+                scene.setAttribute('transform', `translate(${dagViewport.offsetX} ${dagViewport.offsetY}) scale(${dagViewport.scale})`);
+                svg.appendChild(scene);
+
+                const selectedChildren = dagSelectedNodeId == null ? new Set() : new Set(getChildNodeIds(dagNodeById.get(dagSelectedNodeId)));
+
+                for (const sourceID of dagVisibleNodeIds) {
+                    const source = dagNodeById.get(sourceID);
+                    const sourcePos = dagGraphPositions.get(sourceID);
+                    if (!source || !sourcePos) continue;
+                    for (const targetID of getChildNodeIds(source)) {
+                        if (!dagVisibleNodeIds.has(targetID)) continue;
+                        const targetPos = dagGraphPositions.get(targetID);
+                        if (!targetPos) continue;
+                        const line = createSvgElement('line');
+                        line.setAttribute('x1', sourcePos.x + NODE_W / 2);
+                        line.setAttribute('y1', sourcePos.y);
+                        line.setAttribute('x2', targetPos.x - NODE_W / 2);
+                        line.setAttribute('y2', targetPos.y);
+                        line.setAttribute('class', `dag-edge ${sourceID === dagSelectedNodeId ? 'active' : ''}`);
+                        scene.appendChild(line);
+                    }
+                }
+
+                const visibleNodes = Array.from(dagVisibleNodeIds).map((id) => dagNodeById.get(id)).filter(Boolean).sort((a, b) => a.id - b.id);
+                for (const node of visibleNodes) {
+                    const pos = dagGraphPositions.get(node.id);
+                    if (!pos) continue;
+                    const g = createSvgElement('g');
+                    g.setAttribute('data-node-id', String(node.id));
+
+                    const rect = createSvgElement('rect');
+                    rect.setAttribute('x', pos.x - NODE_W / 2);
+                    rect.setAttribute('y', pos.y - NODE_H / 2);
+                    rect.setAttribute('width', NODE_W);
+                    rect.setAttribute('height', NODE_H);
+                    rect.setAttribute('rx', 8);
+                    rect.setAttribute('ry', 8);
+                    const classNames = ['dag-node-rect'];
+                    if (node.id === dagSelectedNodeId) classNames.push('selected');
+                    else if (selectedChildren.has(node.id)) classNames.push('child');
+                    rect.setAttribute('class', classNames.join(' '));
+                    rect.addEventListener('pointerdown', (evt) => {
+                        evt.stopPropagation();
+                        const startWorld = dagScreenToWorld(evt.clientX, evt.clientY);
+                        dagDragState = {
+                            nodeID: node.id,
+                            startClientX: evt.clientX,
+                            startClientY: evt.clientY,
+                            startWorldX: startWorld.x,
+                            startWorldY: startWorld.y,
+                            originX: pos.x,
+                            originY: pos.y,
+                            didMove: false,
+                        };
+                    });
+
+                    const text = createSvgElement('text');
+                    text.setAttribute('x', pos.x - NODE_W / 2 + 8);
+                    text.setAttribute('y', pos.y - 6);
+                    text.setAttribute('class', 'dag-node-label');
+                    text.textContent = truncateLabel(getNodeDisplayName(node), 24);
+
+                    const subText = createSvgElement('text');
+                    subText.setAttribute('x', pos.x - NODE_W / 2 + 8);
+                    subText.setAttribute('y', pos.y + 10);
+                    subText.setAttribute('class', 'dag-node-sub');
+                    subText.textContent = `${node.nodeType}${node.opCode == null ? '' : ` • ${OPCODE_INFO[node.opCode]?.name || `OP_${node.opCode}`}`}`;
+
+                    g.appendChild(rect);
+                    g.appendChild(text);
+                    g.appendChild(subText);
+
+                    if (getChildNodeIds(node).length > 0) {
+                        const arrowBtn = createSvgElement('rect');
+                        arrowBtn.setAttribute('x', pos.x + NODE_W / 2 - ARROW_W - 6);
+                        arrowBtn.setAttribute('y', pos.y - 10);
+                        arrowBtn.setAttribute('width', ARROW_W);
+                        arrowBtn.setAttribute('height', 20);
+                        arrowBtn.setAttribute('rx', 5);
+                        arrowBtn.setAttribute('ry', 5);
+                        arrowBtn.setAttribute('class', 'dag-arrow-btn');
+                        arrowBtn.addEventListener('pointerdown', (evt) => evt.stopPropagation());
+                        arrowBtn.addEventListener('click', (evt) => {
+                            evt.stopPropagation();
+                            dagSelectedNodeId = node.id;
+                            toggleNodeExpansion(node.id);
+                            renderDagGraph();
+                        });
+                        const arrowGlyph = createSvgElement('text');
+                        arrowGlyph.setAttribute('x', pos.x + NODE_W / 2 - ARROW_W / 2 - 6);
+                        arrowGlyph.setAttribute('y', pos.y + 0.5);
+                        arrowGlyph.setAttribute('class', 'dag-arrow-glyph');
+                        arrowGlyph.textContent = dagExpandedNodeIds.has(node.id) ? '▼' : '▶';
+                        g.appendChild(arrowBtn);
+                        g.appendChild(arrowGlyph);
+                    }
+
+                    g.setAttribute('title', `${nodeLabel(node)}\nname: ${getNodeDisplayName(node)}\nop: ${node.opCode == null ? '—' : (OPCODE_INFO[node.opCode]?.name || `OP_${node.opCode}`)}`);
+                    scene.appendChild(g);
+                }
+
+                updatePathLabel();
+                updateDetailsPanel();
+            }
+
+            function initDagExplorerFromCurrentShader() {
+                const getDag = p5?.prototype?._getLastCapturedDag;
+                if (typeof getDag !== 'function') {
+                    console.warn('[p5.strands] DAG getter is not available.');
+                    return;
+                }
+                const dag = getDag();
+                if (!dag) {
+                    console.warn('[p5.strands] No DAG captured yet.');
+                    return;
+                }
+                dagNodes = [];
+                for (let nodeID = 0; nodeID < dag.nextID; nodeID++) dagNodes.push(getNodeFromDag(dag, nodeID));
+                dagNodeById = new Map(dagNodes.map((n) => [n.id, n]));
+                dagGraphPositions = new Map();
+                dagViewport = { scale: 1, offsetX: 0, offsetY: 0 };
+                initializeVisibleGraph();
+                setupGraphInteractions();
+                renderDagGraph();
+            }
+
+            function logStrandsDagNodes() {
+                const getDag = p5?.prototype?._getLastCapturedDag;
+                if (typeof getDag !== 'function') return;
+                const dag = getDag();
+                if (!dag) return;
+                console.groupCollapsed(`[p5.strands] DAG node details (${dag.nextID} nodes)`);
+                for (let nodeID = 0; nodeID < dag.nextID; nodeID++) {
+                    const node = getNodeFromDag(dag, nodeID);
+                    console.log(`[p5.strands][node ${nodeID}]`, getReadableNode(node));
+                }
+                console.groupEnd();
+            }
+
+            function attachDagToUserSetup() {
+                if (dagSetupWrapped) return;
+                dagSetupWrapped = true;
+
+                const userSetup = window.setup;
+                window.setup = async function (...args) {
+                    if (typeof userSetup === 'function') {
+                        await userSetup.apply(this, args);
+                    }
+
+                    const resetBtn = document.getElementById('dag-reset-btn');
+                    if (resetBtn && !resetBtn.dataset.bound) {
+                        resetBtn.dataset.bound = '1';
+                        resetBtn.addEventListener('click', () => {
+                            initializeVisibleGraph();
+                            renderDagGraph();
+                        });
+                    }
+
+                    logStrandsDagNodes();
+                    initDagExplorerFromCurrentShader();
+                };
+            }
+
+            attachDagToUserSetup();
+            window.addEventListener('resize', () => renderDagGraph());
+        </script>
+    </body>
+</html>
